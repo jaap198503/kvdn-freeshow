@@ -1,6 +1,11 @@
 name: Build macOS (unsigned)
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/pptx-getrouw-import
+    paths:
+      - .github/workflows/build-mac.yml
 
 # Bouwt een niet-ondertekende macOS-installer (dmg + zip, Intel en Apple Silicon)
 # en levert die op als download bij de workflow-run (Artifacts). Er wordt niets gepubliceerd.
