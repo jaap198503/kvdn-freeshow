@@ -119,8 +119,10 @@ const receiveOUTPUTasMAIN: any = {
             // only enabled ones & not invisible
             a = a.filter((state) => get(outputs)[state.id]?.enabled && !get(outputs)[state.id]?.invisible)
 
-            const getVisibleState = [...new Set(a.filter((state) => typeof state.active === "boolean").map((state) => state.active) as boolean[])]
-            if (getVisibleState.length === 1) outputDisplay.set(getVisibleState[0])
+            // the output is "displaying" when any output is visible, also when others could not be shown (e.g. no screen for them),
+            // otherwise the present button would try to display them again instead of asking to stop the running show
+            const visibleStates = a.filter((state) => typeof state.active === "boolean").map((state) => state.active as boolean)
+            if (visibleStates.length) outputDisplay.set(visibleStates.some(Boolean))
 
             return a
         })
