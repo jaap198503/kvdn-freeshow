@@ -5,3 +5,6 @@ win:
 
 mac:
     identity: null
+
+# no notarization without Apple credentials
+afterSign: null
