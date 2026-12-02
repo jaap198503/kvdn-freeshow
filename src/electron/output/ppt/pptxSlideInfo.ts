@@ -1,4 +1,4 @@
-// Read the slide metadata needed for the image based PowerPoint import ("getrouw"):
+// Read the slide metadata needed for the image based PowerPoint import ("presentation"):
 // slide order, hidden state, title, speaker notes and embedded video/audio (with position).
 // NOTE: this module must not import "electron", so it can be tested in plain Node.
 

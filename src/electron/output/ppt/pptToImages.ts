@@ -17,7 +17,7 @@ const IDLE_TIMEOUT = 5 * 60 * 1000
 // the running imports, so they can be cancelled from the progress panel
 const runningImports = createImportRegistry()
 
-// PowerPoint (getrouw) import: exact look (slide images) + speaker notes + embedded video/audio
+// PowerPoint (presentation) import: exact look (slide images) + speaker notes + embedded video/audio
 export async function pptToImages(data: { targets?: PptTarget[]; engine?: PptImagesEngine; idleTimeout?: number } = {}) {
     const files = await selectFilesDialog("", { name: "PowerPoint", extensions: ["pptx", "ppt", "odp"] }, true)
     if (!files.length) return

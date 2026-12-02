@@ -57,7 +57,7 @@ export interface ToMainSendPayloads {
     [ToMain.LESSONS_DONE]: { showId: string; status: { finished: number; failed: number } }
     [ToMain.IMAGES_TO_SHOW]: { images: string[]; name: string }
     [ToMain.MEDIA_DOWNLOAD_PROGRESS]: { url: string; progress: number; total: number; status: "downloading" | "complete" | "error"; name?: string }
-    // "cancelled": the entry is removed from the progress panel; kind "ppt-images": a PowerPoint (getrouw) import, that can be cancelled
+    // "cancelled": the entry is removed from the progress panel; kind "ppt-images": a PowerPoint (presentation) import, that can be cancelled
     [ToMain.PDF_IMPORT_PROGRESS]: { filePath: string; name: string; progress: number; total: number; status: "importing" | "complete" | "error" | "cancelled"; message?: string; kind?: "ppt-images" }
     [ToMain.RTMP_STATUS]: { outputId: string; destinations: RtmpStatus }
     [ToMain.STREAM_STATS]: { outputId: string; stats: StreamStats | null }

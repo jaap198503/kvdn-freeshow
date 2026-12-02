@@ -49,7 +49,7 @@
         dismissed = true
     }
 
-    // removes an import from the list (also when it is stuck); a PowerPoint (getrouw) import is cancelled as well
+    // removes an import from the list (also when it is stuck); a PowerPoint (presentation) import is cancelled as well
     function removeImport(filePath: string, kind?: string) {
         if (kind === "ppt-images") sendMain(Main.PPT_IMPORT_CANCEL, { filePath })
 

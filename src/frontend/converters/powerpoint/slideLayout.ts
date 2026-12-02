@@ -1,4 +1,4 @@
-// Layout of the PowerPoint (getrouw) slide images on the outputs.
+// Layout of the PowerPoint (presentation) slide images on the outputs.
 // NOTE: pure functions (no stores), so they can be unit tested.
 //
 // An output shows a slide on a canvas that has the aspect ratio of the output style. The item positions of a slide are always

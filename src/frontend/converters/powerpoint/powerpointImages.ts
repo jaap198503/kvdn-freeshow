@@ -10,7 +10,7 @@ import { translateText } from "../../utils/language"
 import { createCategory, setTempShows } from "../importHelpers"
 import { getMediaRect, getRectStyle, getSlideImageRect } from "./slideLayout"
 
-// PowerPoint (getrouw) import: one slide per PowerPoint slide, showing the rendered slide image,
+// PowerPoint (presentation) import: one slide per PowerPoint slide, showing the rendered slide image,
 // with speaker notes (stage display) and embedded videos positioned on top of the image.
 // Click steps (appearing/disappearing elements) are child slides with their own image, videos start in the step of their click.
 // The images follow the outputs: every output target (outputs with the same canvas aspect ratio) gets its own image item (and video items),

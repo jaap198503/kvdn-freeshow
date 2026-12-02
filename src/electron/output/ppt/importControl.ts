@@ -1,4 +1,4 @@
-// Cancel / watchdog helpers for the PowerPoint (getrouw) import.
+// Cancel / watchdog helpers for the PowerPoint (presentation) import.
 // NOTE: this module must not import "electron", so it can be tested in plain Node.
 
 export class ImportCancelledError extends Error {

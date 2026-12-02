@@ -1,4 +1,4 @@
-// Log of a PowerPoint (getrouw) import: to the console and to `freeshow-import.log` in the import folder,
+// Log of a PowerPoint (presentation) import: to the console and to `freeshow-import.log` in the import folder,
 // so the place where an import got stuck can be seen afterwards. The file is replaced at every import.
 // NOTE: this module must not import "electron", so it can be tested in plain Node.
 

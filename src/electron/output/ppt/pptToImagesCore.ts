@@ -1,4 +1,4 @@
-// PowerPoint (getrouw) import: every slide as a rendered image, with speaker notes and embedded video/audio.
+// PowerPoint (presentation) import: every slide as a rendered image, with speaker notes and embedded video/audio.
 // NOTE: this module must not import "electron" (rendering is injected), so it can be tested in plain Node.
 
 import fs from "fs"
