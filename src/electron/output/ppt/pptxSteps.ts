@@ -5,6 +5,7 @@
 import fs from "fs"
 import path from "path"
 import yazl from "yazl"
+import { getAbortError, throwIfAborted } from "./importControl"
 import type { PptxSlideAnimation, PptxStepState } from "./pptxAnimation"
 import { openZip, readEntry, resolvePartPath } from "./pptxSlideInfo"
 import { attr, buildXml, childrenNamed, findPath, getShapeId, kids, parseXml, tag, type XNode } from "./pptxXml"
@@ -21,10 +22,16 @@ const SHAPE_TAGS = new Set(["p:sp", "p:pic", "p:graphicFrame", "p:grpSp", "p:cxn
 // already compressed: use the fastest deflate level (LibreOffice does not accept "stored" entries written with a data descriptor)
 const PRECOMPRESSED = /\.(png|jpe?g|gif|mp4|m4v|mov|wmv|avi|mpe?g|mp3|m4a|wav|wma|webm|zip)$/i
 
+// The slides and all of their click steps, in presentation order (same order as in the expanded file).
+export function listVirtualSlides(slides: { animation?: PptxSlideAnimation }[]): VirtualSlide[] {
+    return slides.flatMap((slide, slideIndex) => Array.from({ length: Math.max(1, slide.animation?.stepCount || 1) }, (_, step) => ({ slideIndex, step })))
+}
+
 // Returns the list of "virtual slides" (the slides and their steps, in order) the expanded file contains,
 // or null (and no file is written) if no slide has more than one step.
-export async function buildExpandedPptx(srcPath: string, destPath: string, slides: { part: string; animation?: PptxSlideAnimation }[]): Promise<VirtualSlide[] | null> {
+export async function buildExpandedPptx(srcPath: string, destPath: string, slides: { part: string; animation?: PptxSlideAnimation }[], signal?: AbortSignal): Promise<VirtualSlide[] | null> {
     if (!slides.some((slide) => (slide.animation?.stepCount || 1) > 1)) return null
+    throwIfAborted(signal)
 
     const zip = await openZip(srcPath)
     try {
@@ -110,25 +117,32 @@ export async function buildExpandedPptx(srcPath: string, destPath: string, slide
         replacements.set("ppt/presentation.xml", Buffer.from(buildXml(presentation), "utf8"))
         replacements.set("ppt/_rels/presentation.xml.rels", Buffer.from(buildXml(presentationRels), "utf8"))
 
-        await writeZip(zip, replacements, additions, destPath)
+        await writeZip(zip, replacements, additions, destPath, signal)
         return virtual
     } finally {
         zip.file.close()
     }
 }
 
-function writeZip(zip: Awaited<ReturnType<typeof openZip>>, replacements: Map<string, Buffer>, additions: { name: string; data: Buffer }[], destPath: string): Promise<void> {
+function writeZip(zip: Awaited<ReturnType<typeof openZip>>, replacements: Map<string, Buffer>, additions: { name: string; data: Buffer }[], destPath: string, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
         const output = new yazl.ZipFile()
         const writeStream = fs.createWriteStream(destPath)
 
+        // a big presentation (hundreds of MB) can be cancelled while it is copied
+        const onAbort = () => fail(getAbortError(signal!))
         const fail = (err: unknown) => {
+            signal?.removeEventListener("abort", onAbort)
             writeStream.destroy()
             reject(err)
         }
+        signal?.addEventListener("abort", onAbort, { once: true })
         output.on("error", fail)
         writeStream.on("error", fail)
-        writeStream.on("close", () => resolve())
+        writeStream.on("close", () => {
+            signal?.removeEventListener("abort", onAbort)
+            resolve()
+        })
         output.outputStream.pipe(writeStream)
 
         // keep the original entry order, all other entries are copied unchanged
@@ -139,7 +153,7 @@ function writeZip(zip: Awaited<ReturnType<typeof openZip>>, replacements: Map<st
                 return
             }
 
-            output.addReadStreamLazy(name, { compress: true, compressionLevel: PRECOMPRESSED.test(name) ? 1 : 6, size: entry.uncompressedSize, mtime: entry.getLastModDate() }, (cb) => zip.file.openReadStream(entry, cb))
+            output.addReadStreamLazy(name, { compress: true, compressionLevel: PRECOMPRESSED.test(name) ? 1 : 6, size: entry.uncompressedSize, mtime: entry.getLastModDate() }, (cb) => (signal?.aborted ? cb(getAbortError(signal), undefined as any) : zip.file.openReadStream(entry, cb)))
         })
         additions.forEach(({ name, data }) => output.addBuffer(data, name))
 

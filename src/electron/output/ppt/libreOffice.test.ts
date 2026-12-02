@@ -37,6 +37,26 @@ describe("runLibreOffice", () => {
         expect((await runLibreOffice("in.pptx", "out.pdf", ".")).message).toContain("too long")
     })
 
+    it("does not start when the import was already cancelled", async () => {
+        const controller = new AbortController()
+        controller.abort()
+
+        const result = await runLibreOffice("in.pptx", "out.pdf", ".", { signal: controller.signal })
+        expect(result).toMatchObject({ ok: false, aborted: true })
+        expect(h.exec).not.toHaveBeenCalled()
+    })
+
+    it("stops when the signal is aborted during the conversion", async () => {
+        // a conversion that never ends by itself
+        h.exec.mockImplementation(() => new Promise(() => {}))
+        const controller = new AbortController()
+
+        const running = runLibreOffice("in.pptx", "out.pdf", ".", { signal: controller.signal, timeout: 60000 })
+        controller.abort()
+
+        expect(await running).toMatchObject({ ok: false, aborted: true, message: "Cancelled" })
+    })
+
     it("fails when no PDF was created, and the boolean variant wraps it", async () => {
         h.exec.mockResolvedValue({ stdout: "", stderr: "" })
 

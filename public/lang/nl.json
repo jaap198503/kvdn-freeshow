@@ -27,7 +27,7 @@
         "clipboard": "Klembord",
         "text": "Tekstbestand",
         "powerpoint_images": "PowerPoint (getrouw)",
-        "powerpoint_images_tip": "Exacte weergave als afbeeldingen, met notities en video. Vereist LibreOffice."
+        "powerpoint_images_tip": "Exacte weergave als afbeeldingen, met notities en video. Gebruikt PowerPoint als dat is geïnstalleerd, anders LibreOffice."
     },
     "guide": {
         "start": "Snelstartgids",

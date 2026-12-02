@@ -6,6 +6,8 @@ import fs from "fs"
 import path from "path"
 import { pathToFileURL } from "url"
 import { promisify } from "util"
+import { getAbortError, raceAbort } from "./importControl"
+import { killProcessTree } from "./processUtils"
 
 const execFileAsync = promisify(execFile)
 
@@ -28,6 +30,8 @@ type LibreOfficeOptions = {
     // separate user profile, so the conversion also works while LibreOffice is open in the GUI
     userProfileFolder?: string
     timeout?: number
+    // stops the conversion (soffice and its child processes)
+    signal?: AbortSignal
 }
 
 // soffice always names the output after the input file: <outputFolder>/<input basename>.pdf
@@ -41,9 +45,18 @@ export type LibreOfficeResult = {
     notFound?: boolean
     // reason when the conversion failed (stderr or error message)
     message?: string
+    // the conversion was stopped by the abort signal
+    aborted?: boolean
 }
 
 export async function runLibreOffice(inputPath: string, outputPath: string, outputFolder: string, options: LibreOfficeOptions = {}): Promise<LibreOfficeResult> {
+    if (options.signal?.aborted) return { ok: false, aborted: true, message: getAbortError(options.signal).message }
+
+    let aborted = false
+    let timedOut = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let onAbort: (() => void) | undefined
+
     try {
         const sofficePath = getSofficePath()
 
@@ -53,13 +66,34 @@ export async function runLibreOffice(inputPath: string, outputPath: string, outp
         const args = ["--headless", "--norestore", "--convert-to", filter, "--outdir", outputFolder, inputPath]
         if (options.userProfileFolder) args.unshift(`-env:UserInstallation=${pathToFileURL(options.userProfileFolder).href}`)
 
-        const { stderr } = await execFileAsync(sofficePath, args, { timeout: options.timeout || 120000 })
+        // no execFile timeout/signal: those only stop soffice.exe, not the soffice.bin process that does the work
+        const execution = execFileAsync(sofficePath, args)
+        const childPid = (execution as any).child?.pid as number | undefined
+
+        timer = setTimeout(() => {
+            timedOut = true
+            killProcessTree(childPid)
+        }, options.timeout || 120000)
+        if (options.signal) {
+            onAbort = () => {
+                aborted = true
+                killProcessTree(childPid)
+            }
+            options.signal.addEventListener("abort", onAbort, { once: true })
+        }
+
+        // (also stops waiting when the process could not be killed)
+        const { stderr } = await raceAbort(execution, options.signal)
         if (fs.existsSync(outputPath)) return { ok: true }
         return { ok: false, message: String(stderr || "").trim() || "LibreOffice did not create a PDF file" }
     } catch (err: any) {
+        if (aborted) return { ok: false, aborted: true, message: options.signal ? getAbortError(options.signal).message : "Cancelled" }
         if (err?.code === "ENOENT") return { ok: false, notFound: true, message: "LibreOffice (soffice) was not found" }
-        if (err?.killed) return { ok: false, message: "LibreOffice took too long to convert the file" }
+        if (timedOut || err?.killed) return { ok: false, message: "LibreOffice took too long to convert the file" }
         return { ok: false, message: String(err?.stderr || err?.message || err).trim() }
+    } finally {
+        if (timer) clearTimeout(timer)
+        if (onAbort) options.signal?.removeEventListener("abort", onAbort)
     }
 }
 

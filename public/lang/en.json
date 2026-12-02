@@ -27,7 +27,7 @@
         "clipboard": "Clipboard",
         "text": "Text file",
         "powerpoint_images": "PowerPoint (faithful)",
-        "powerpoint_images_tip": "Exact look as images, with notes and video. Requires LibreOffice."
+        "powerpoint_images_tip": "Exact look as images, with notes and video. Uses PowerPoint if installed, otherwise LibreOffice."
     },
     "guide": {
         "start": "Quick start guide",

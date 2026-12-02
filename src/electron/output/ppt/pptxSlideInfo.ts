@@ -6,6 +6,7 @@ import crypto from "crypto"
 import fs from "fs"
 import path from "path"
 import yauzl from "yauzl"
+import { getAbortError, throwIfAborted } from "./importControl"
 import { readSlideAnimation, type PptxSlideAnimation } from "./pptxAnimation"
 import { attr, childrenNamed, findDeep, findPath, kids, parseXml, tag, textContent, type XNode } from "./pptxXml"
 
@@ -107,24 +108,7 @@ export async function readPptxInfo(filePath: string, mediaOutputFolder?: string)
 
             // embedded video/audio
             const media = getSlideMedia(spTree, rels, slideSize)
-            if (mediaOutputFolder) {
-                for (const item of media) {
-                    if (item.external) {
-                        item.path = getExternalMediaPath(item.source, filePath)
-                        continue
-                    }
-
-                    const entry = zip.entries.get(item.source)
-                    if (!entry) continue
-
-                    if (!extracted.has(item.source)) {
-                        const outputPath = path.join(mediaOutputFolder, path.posix.basename(item.source))
-                        if (!fs.existsSync(outputPath)) await extractEntry(zip.file, entry, outputPath)
-                        extracted.set(item.source, outputPath)
-                    }
-                    item.path = extracted.get(item.source)
-                }
-            }
+            if (mediaOutputFolder) await resolveMediaPaths(zip, media, filePath, mediaOutputFolder, extracted)
 
             // click steps (appear/disappear effects) & the step in which media starts
             const animation = readSlideAnimation(sld)
@@ -138,6 +122,48 @@ export async function readPptxInfo(filePath: string, mediaOutputFolder?: string)
         return { slideSize, slides }
     } finally {
         zip.file.close()
+    }
+}
+
+// Extracts the embedded video/audio of the slides into the folder (and sets the media paths; linked media keeps its own path).
+// Large videos are streamed to disk, one by one. Already extracted files (same size) are reused.
+export async function extractPptxMedia(filePath: string, info: PptxInfo, mediaOutputFolder: string, signal?: AbortSignal, log?: (message: string) => void): Promise<void> {
+    if (!info.slides.some((slide) => slide.media.length)) return
+
+    const zip = await openZip(filePath)
+    try {
+        const extracted = new Map<string, string>()
+        for (const slide of info.slides) {
+            throwIfAborted(signal)
+            await resolveMediaPaths(zip, slide.media, filePath, mediaOutputFolder, extracted, signal, log)
+        }
+    } finally {
+        zip.file.close()
+    }
+}
+
+async function resolveMediaPaths(zip: OpenedZip, media: PptxSlideMedia[], pptxPath: string, outputFolder: string, extracted: Map<string, string>, signal?: AbortSignal, log?: (message: string) => void) {
+    for (const item of media) {
+        if (item.external) {
+            item.path = getExternalMediaPath(item.source, pptxPath)
+            continue
+        }
+
+        const entry = zip.entries.get(item.source)
+        if (!entry) continue
+
+        if (!extracted.has(item.source)) {
+            const outputPath = path.join(outputFolder, path.posix.basename(item.source))
+            const existing = await fs.promises.stat(outputPath).catch(() => null)
+            // a half written file is never left at this path (it is written as .part first), but check the size anyway
+            if (!existing || existing.size !== entry.uncompressedSize) {
+                log?.(`extracting media ${item.source} (${Math.round(entry.uncompressedSize / 1024 / 1024)} MB)`)
+                await extractEntry(zip.file, entry, outputPath, signal)
+                log?.(`extracted media ${item.source}`)
+            }
+            extracted.set(item.source, outputPath)
+        }
+        item.path = extracted.get(item.source)
     }
 }
 
@@ -156,26 +182,28 @@ export function alignSlidesToPages(slides: { hidden: boolean }[], pageCount: num
     return { pages: slides.map((_, i) => (i < pageCount ? i : null)), mode: "sequential" }
 }
 
-// fit the slide inside the output resolution (keeping aspect ratio), centered
-export function getSlideFrame(slideSize: { width: number; height: number }, resolution = { width: 1920, height: 1080 }) {
-    const slideRatio = slideSize.width / slideSize.height
-    const outputRatio = resolution.width / resolution.height
-
-    let width = resolution.width
-    let height = resolution.height
-    if (slideRatio > outputRatio) height = Math.round(width / slideRatio)
-    else width = Math.round(height * slideRatio)
-
-    return { width, height, left: Math.round((resolution.width - width) / 2), top: Math.round((resolution.height - height) / 2) }
-}
-
-export function hashFile(filePath: string): Promise<string> {
+export function hashFile(filePath: string, signal?: AbortSignal): Promise<string> {
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(getAbortError(signal))
+
         const hash = crypto.createHash("sha256")
-        fs.createReadStream(filePath)
-            .on("error", reject)
+        const stream = fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 })
+        const onAbort = () => {
+            stream.destroy()
+            reject(getAbortError(signal!))
+        }
+        signal?.addEventListener("abort", onAbort, { once: true })
+
+        stream
+            .on("error", (err) => {
+                signal?.removeEventListener("abort", onAbort)
+                reject(err)
+            })
             .on("data", (chunk) => hash.update(chunk))
-            .on("end", () => resolve(hash.digest("hex")))
+            .on("end", () => {
+                signal?.removeEventListener("abort", onAbort)
+                resolve(hash.digest("hex"))
+            })
     })
 }
 
@@ -367,17 +395,32 @@ export function readEntry(zipfile: yauzl.ZipFile, entry: yauzl.Entry): Promise<B
 }
 
 // stream to disk (videos can be large)
-export function extractEntry(zipfile: yauzl.ZipFile, entry: yauzl.Entry, outputPath: string): Promise<void> {
+export function extractEntry(zipfile: yauzl.ZipFile, entry: yauzl.Entry, outputPath: string, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(getAbortError(signal))
+
         zipfile.openReadStream(entry, (err, stream) => {
             if (err || !stream) return reject(err || new Error("Could not read zip entry"))
             const tempPath = `${outputPath}.part`
             const writeStream = fs.createWriteStream(tempPath)
-            stream.on("error", reject)
-            writeStream.on("error", reject)
+
+            const removePart = () => fs.rm(tempPath, { force: true }, () => undefined)
+            const fail = (error: Error) => {
+                signal?.removeEventListener("abort", onAbort)
+                stream.destroy()
+                writeStream.destroy()
+                removePart()
+                reject(error)
+            }
+            const onAbort = () => fail(getAbortError(signal!))
+            signal?.addEventListener("abort", onAbort, { once: true })
+
+            stream.on("error", fail)
+            writeStream.on("error", fail)
             writeStream.on("finish", () => {
-                fs.renameSync(tempPath, outputPath)
-                resolve()
+                signal?.removeEventListener("abort", onAbort)
+                // async: a big file is not blocking the main thread
+                fs.rename(tempPath, outputPath, (renameError) => (renameError ? fail(renameError) : resolve()))
             })
             stream.pipe(writeStream)
         })

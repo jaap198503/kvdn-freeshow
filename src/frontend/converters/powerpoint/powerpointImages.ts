@@ -8,10 +8,13 @@ import { checkName } from "../../components/helpers/show"
 import { drawerTabsData } from "../../stores"
 import { translateText } from "../../utils/language"
 import { createCategory, setTempShows } from "../importHelpers"
+import { getMediaRect, getRectStyle, getSlideImageRect } from "./slideLayout"
 
 // PowerPoint (getrouw) import: one slide per PowerPoint slide, showing the rendered slide image,
 // with speaker notes (stage display) and embedded videos positioned on top of the image.
 // Click steps (appearing/disappearing elements) are child slides with their own image, videos start in the step of their click.
+// The images follow the outputs: every output target (outputs with the same canvas aspect ratio) gets its own image item (and video items),
+// positioned on the slide image inside the canvas of that target. With more than one target the items are bound to the outputs of the target.
 export function convertPowerpointImages(files: { name?: string; content: PptImagesResult }[]) {
     // use selected category (or Presentation if no specific is selected)
     let categoryId = get(drawerTabsData).shows?.activeSubTab
@@ -33,14 +36,16 @@ function createShow(name: string, data: PptImagesResult, categoryId: string) {
     show.name = checkName(name, showId)
     show.origin = "powerpoint"
 
-    const frame = data.frame
+    const targets = data.targets?.length ? data.targets : [{ outputIds: [], canvas: { width: 16, height: 9 }, imageSize: { width: 1920, height: 1080 } }]
+    // bind items to the outputs of their target, only needed when the outputs differ (one target shows on all outputs, also new ones)
+    const getBindings = (outputIds: string[]) => (targets.length > 1 && outputIds.length ? { bindings: outputIds } : {})
     const slides: { [key: string]: Slide } = {}
     const layoutSlides: SlideData[] = []
 
     data.slides.forEach((slide) => {
         // hidden slides that LibreOffice did not export (older versions) are skipped,
         // exported hidden slides are added as disabled slides
-        const steps = slide.steps?.length ? slide.steps : slide.image ? [{ image: slide.image }] : []
+        const steps = slide.steps?.length ? slide.steps : slide.image ? [{ image: slide.image, images: targets.map(() => slide.image as string) }] : []
         if (!steps.length) return
 
         // the first click step is the slide itself, the other steps (appearing/disappearing elements) are child slides
@@ -51,7 +56,7 @@ function createShow(name: string, data: PptImagesResult, categoryId: string) {
 
         steps.forEach((step, stepIndex) => {
             const slideId = stepIndex === 0 ? parentId : uid()
-            const items: Item[] = [{ type: "media", src: step.image, fit: "fill", style: getStyle(frame) }]
+            const items: Item[] = targets.map((target, t) => ({ type: "media", src: step.images?.[t] || step.image, fit: "fill", style: getRectStyle(getSlideImageRect(target.canvas, data.slideSize)), ...getBindings(target.outputIds) }))
             const layoutSlide: SlideData = { id: slideId }
 
             // video/audio only in the step they start playing (a click for videos that start on click)
@@ -65,14 +70,11 @@ function createShow(name: string, data: PptImagesResult, categoryId: string) {
                     return
                 }
 
-                // EMU position relative to the slide -> pixels inside the slide image frame
-                const position = {
-                    left: frame.left + media.position.left * frame.width,
-                    top: frame.top + media.position.top * frame.height,
-                    width: media.position.width * frame.width,
-                    height: media.position.height * frame.height
-                }
-                items.push({ type: "media", src: media.path, fit: "contain", loop: false, muted: false, style: getStyle(position) })
+                // position relative to the slide -> position on the slide image of each target
+                targets.forEach((target) => {
+                    const style = getRectStyle(getMediaRect(target.canvas, data.slideSize, media.position))
+                    items.push({ type: "media", src: media.path, fit: "contain", loop: false, muted: false, style, ...getBindings(target.outputIds) })
+                })
             })
 
             slides[slideId] = {
@@ -105,9 +107,4 @@ function createShow(name: string, data: PptImagesResult, categoryId: string) {
     show.layouts = { [layoutId]: { name: translateText("example.default"), notes: "", slides: layoutSlides } }
 
     return { id: showId, show }
-}
-
-function getStyle(position: { left: number; top: number; width: number; height: number }) {
-    const round = (value: number) => Math.round(value * 100) / 100
-    return `left:${round(position.left)}px;top:${round(position.top)}px;width:${round(position.width)}px;height:${round(position.height)}px;`
 }

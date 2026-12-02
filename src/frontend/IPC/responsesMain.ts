@@ -68,6 +68,7 @@ import {
     outputs,
     overlays,
     pdfImports,
+    dismissedPdfImports,
     popupData,
     presentationData,
     projects,
@@ -284,14 +285,31 @@ export const mainResponses: MainResponses = {
         })
     },
     [ToMain.PDF_IMPORT_PROGRESS]: (data) => {
+        const ended = data.status !== "importing"
+        // (an import that starts again with the same file is shown again)
+        if (data.status === "importing" && data.progress === 0) dismissedPdfImports.delete(data.filePath)
+        // removed from the progress panel by the user: nothing is shown until the import ends
+        if (dismissedPdfImports.has(data.filePath)) {
+            if (ended) dismissedPdfImports.delete(data.filePath)
+            return
+        }
+
         pdfImports.update((imports) => {
             const updated = new Map(imports)
+
+            // cancelled: the entry is just removed
+            if (data.status === "cancelled") {
+                updated.delete(data.filePath)
+                return updated
+            }
+
             updated.set(data.filePath, {
                 name: data.name,
                 progress: data.progress,
                 total: data.total,
                 status: data.status,
-                message: data.message
+                message: data.message,
+                kind: data.kind
             })
 
             if (data.status === "complete" || data.status === "error") {
