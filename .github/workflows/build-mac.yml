@@ -6,6 +6,7 @@ on:
       - feature/pptx-getrouw-import
     paths:
       - .github/workflows/build-mac.yml
+      - config/building/electron-builder.local.yaml
 
 # Bouwt een niet-ondertekende macOS-installer (dmg + zip, Intel en Apple Silicon)
 # en levert die op als download bij de workflow-run (Artifacts). Er wordt niets gepubliceerd.
@@ -39,8 +40,6 @@ jobs:
         run: npm i dmg-license
 
       - name: Build app and installer
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run release:local
 
       - name: Upload installer

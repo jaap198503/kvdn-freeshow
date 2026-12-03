@@ -4,7 +4,8 @@ win:
     azureSignOptions: null
 
 mac:
-    identity: null
+    # ad-hoc signature ("-"): no Apple certificate needed, but arm64 Macs refuse apps without any valid signature
+    identity: "-"
 
 # no notarization without Apple credentials
 afterSign: null
