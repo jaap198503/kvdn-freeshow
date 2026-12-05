@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feature/pptx-getrouw-import
+      - feature/pptx-presentation-import
     paths:
       - .github/workflows/build-mac.yml
       - config/building/electron-builder.local.yaml
