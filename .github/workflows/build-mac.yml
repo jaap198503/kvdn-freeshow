@@ -8,8 +8,8 @@ on:
       - .github/workflows/build-mac.yml
       - config/building/electron-builder.local.yaml
 
-# Bouwt een niet-ondertekende macOS-installer (dmg + zip, Intel en Apple Silicon)
-# en levert die op als download bij de workflow-run (Artifacts). Er wordt niets gepubliceerd.
+# Builds an unsigned macOS installer (dmg + zip, Intel and Apple Silicon)
+# and provides it as a download on the workflow run (Artifacts). Nothing is published.
 jobs:
   build_mac:
     name: "Build macOS"
