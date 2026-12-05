@@ -28,6 +28,7 @@ import { save } from "../data/save"
 import { _store, appDataPath, config, createStores, getStore, getStoreValue, setStoreValue } from "../data/store"
 import { captureSlide, doesMediaExist, getThumbnail, getThumbnailFolderPath, pdfToImage, saveImage } from "../data/thumbnails"
 import { OutputHelper } from "../output/OutputHelper"
+import { cancelPptImport, pptToImages } from "../output/ppt/pptToImages"
 import { pptToPdf } from "../output/ppt/pptToPdf"
 import { getPresentationApplications, presentationControl, startSlideshow } from "../output/ppt/presentation"
 import { setWebsiteCapture } from "../output/websiteCapture"
@@ -145,6 +146,8 @@ export const mainResponses: MainResponses = {
     [Main.ACCESS_SCREEN_PERMISSION]: () => getPermission("screen"),
     // PPT
     [Main.PPT_TO_PDF]: () => pptToPdf(),
+    [Main.PPT_TO_IMAGES]: (data) => pptToImages(data),
+    [Main.PPT_IMPORT_CANCEL]: (data) => cancelPptImport(data),
     [Main.SLIDESHOW_GET_APPS]: () => getPresentationApplications(),
     [Main.START_SLIDESHOW]: (data) => startSlideshow(data),
     [Main.PRESENTATION_CONTROL]: (data) => presentationControl(data),
