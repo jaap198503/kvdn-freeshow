@@ -1,0 +1,12 @@
+# Unsigned test builds of the fork (see .github/workflows/build-installers.yml), nothing is published
+extends: config/building/electron-builder.yaml
+
+win:
+    azureSignOptions: null
+
+mac:
+    # ad-hoc signature ("-"): no Apple certificate needed, but arm64 Macs refuse apps without any valid signature
+    identity: "-"
+
+# no notarization without Apple credentials
+afterSign: null

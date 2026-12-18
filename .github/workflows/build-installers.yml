@@ -1,0 +1,68 @@
+name: Build installers (unsigned)
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "build/**"
+
+# Fork-only test builds: an unsigned Windows installer and macOS dmg/zip (Intel and Apple Silicon),
+# provided as downloads on the workflow run (Artifacts). Nothing is published.
+# Push a "build/..." branch (e.g. the feature branch with this workflow merged in) to build it.
+jobs:
+  build:
+    name: "Build ${{ matrix.name }}"
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            name: Windows
+            files: |
+              dist/*.exe
+          - os: macos-latest
+            name: macOS
+            files: |
+              dist/*.dmg
+              dist/*.zip
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      - name: Install Node.js and NPM
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      # Change Python version: https://github.com/nodejs/node-gyp/issues/2869
+      - name: Install Python 3.11
+        if: runner.os == 'macOS'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install node-gyp
+        if: runner.os == 'macOS'
+        run: npm install -g node-gyp
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install dmg-license
+        if: runner.os == 'macOS'
+        run: npm i dmg-license
+
+      - name: Build app
+        run: npm run build
+
+      - name: Build installer
+        run: npx electron-builder --config config/building/electron-builder.ci.yaml --publish never
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeShow-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
